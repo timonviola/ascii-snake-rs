@@ -31,7 +31,10 @@ fn main() {
         .insert_resource(TickRate(Timer::from_seconds(0.15, TimerMode::Repeating)))
         .add_event::<Restart>()
         .add_systems(Startup, setup)
-        .add_systems(Update, (spawn.run_if(on_event::<Restart>), input).chain())
+        .add_systems(
+            Update,
+            (spawn.run_if(on_event::<Restart>), input, game_move).chain(),
+        )
         .add_systems(PostUpdate, render)
         .run();
 }
@@ -97,6 +100,26 @@ fn render(mut q_term: Query<&mut Terminal>, q_snake: Query<&Body, Changed<Body>>
         for pos in body.iter() {
             let pos = *pos + STAGE_SIZE.as_ivec2() / 2;
             term.put_char(pos, BODY_GLYPH);
+        }
+    }
+}
+
+fn game_move(
+    mut q_snake: Query<(&mut Body, &mut GameState, &mut GridPosition)>,
+    time: Res<Time>,
+    mut tick: ResMut<TickRate>,
+) {
+    tick.tick(time.delta());
+    if tick.finished() {
+        tick.reset();
+        for (mut body, mut state, mut pos) in &mut q_snake {
+            if state.next_dir != -state.curr_dir {
+                state.curr_dir = state.next_dir;
+            }
+            let next = body.front().unwrap() + state.curr_dir;
+            body.push_front(next);
+            body.pop_back();
+            *pos = GridPosition(next);
         }
     }
 }
