@@ -4,6 +4,9 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy_ascii_terminal::*;
 
+const STAGE_SIZE: UVec2 = UVec2::from_array([28, 18]);
+const BODY_GLYPH: char = '█';
+
 #[derive(Message)]
 struct Restart;
 
@@ -29,11 +32,12 @@ fn main() {
         .add_event::<Restart>()
         .add_systems(Startup, setup)
         .add_systems(Update, (spawn.run_if(on_event::<Restart>), input).chain())
+        .add_systems(PostUpdate, render)
         .run();
 }
 
 fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let mut term = Terminal::new([30, 20]);
+    let mut term = Terminal::new(STAGE_SIZE + 2);
     term.put_string([0, 2].pivot(Pivot::Center), "ASCII SNAKE".fg(color::BLUE));
     term.put_string(
         [0, 1].pivot(Pivot::Center),
@@ -83,4 +87,16 @@ fn input(
         return;
     }
     state.next_dir = [hor, if hor == 0 { ver } else { 0 }].into();
+}
+
+fn render(mut q_term: Query<&mut Terminal>, q_snake: Query<&Body, Changed<Body>>) {
+    let mut term = q_term.single_mut().unwrap();
+    if let Ok(body) = q_snake.single() {
+        let body = &body.0;
+        term.clear();
+        for pos in body.iter() {
+            let pos = *pos + STAGE_SIZE.as_ivec2() / 2;
+            term.put_char(pos, BODY_GLYPH);
+        }
+    }
 }
