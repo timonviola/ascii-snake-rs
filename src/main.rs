@@ -1,10 +1,34 @@
+use std::collections::VecDeque;
+use std::time::Duration;
+
 use bevy::prelude::*;
 use bevy_ascii_terminal::*;
+
+#[derive(Message)]
+struct Restart;
+
+#[derive(Resource, Deref, DerefMut)]
+struct TickRate(Timer);
+
+#[derive(Component, Deref, DerefMut)]
+struct Body(VecDeque<IVec2>);
+
+#[derive(Component)]
+struct GameState {
+    curr_dir: IVec2,
+    next_dir: IVec2,
+}
+
+#[derive(Component, Deref, DerefMut)]
+struct GridPosition(IVec2);
 
 fn main() {
     App::new()
         .add_plugins((DefaultPlugins, TerminalPlugins))
+        .insert_resource(TickRate(Timer::from_seconds(0.15, TimerMode::Repeating)))
+        .add_event::<Restart>()
         .add_systems(Startup, setup)
+        .add_systems(Update, (spawn.run_if(on_event::<Restart>), input).chain())
         .run();
 }
 
@@ -22,4 +46,41 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
 
     commands.spawn((term, TerminalBorder::single_line()));
     commands.spawn(TerminalCamera::new());
+}
+
+fn spawn(mut commands: Commands, mut tick: ResMut<TickRate>) {
+    let body = Body(VecDeque::from(vec![IVec2::ZERO]));
+    let state = GameState {
+        curr_dir: IVec2::Y,
+        next_dir: IVec2::Y,
+    };
+    let grid_pos = GridPosition(IVec2::ZERO);
+    commands.spawn((body, state, grid_pos));
+    tick.0.set_duration(Duration::from_secs_f32(0.15));
+    info!("Game Started");
+}
+
+fn input(
+    input: Res<ButtonInput<KeyCode>>,
+    mut q_snake: Query<&mut GameState>,
+    mut restart: MessageWriter<Restart>,
+) {
+    let Ok(mut state) = q_snake.single_mut() else {
+        if input.just_pressed(KeyCode::Space) {
+            restart.write(Restart);
+        }
+        return;
+    };
+    let left = [KeyCode::KeyA, KeyCode::ArrowLeft];
+    let right = [KeyCode::KeyD, KeyCode::ArrowRight];
+    let up = [KeyCode::KeyW, KeyCode::ArrowUp];
+    let down = [KeyCode::KeyS, KeyCode::ArrowDown];
+
+    let hor = input.any_pressed(right) as i32 - input.any_pressed(left) as i32;
+    let ver = input.any_pressed(up) as i32 - input.any_pressed(down) as i32;
+
+    if hor == 0 && ver == 0 {
+        return;
+    }
+    state.next_dir = [hor, if hor == 0 { ver } else { 0 }].into();
 }
