@@ -4194,6 +4194,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_ascii_terminal",
+ "rand",
 ]
 
 [[package]]

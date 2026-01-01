@@ -1,3 +1,5 @@
+use rand::Rng;
+use rand::rngs::ThreadRng;
 use std::collections::VecDeque;
 use std::time::Duration;
 
@@ -6,6 +8,7 @@ use bevy_ascii_terminal::*;
 
 const STAGE_SIZE: UVec2 = UVec2::from_array([28, 18]);
 const BODY_GLYPH: char = '█';
+const FOOD_GLYPH: char = '$';
 
 #[derive(Message)]
 struct Restart;
@@ -15,6 +18,11 @@ struct TickRate(Timer);
 
 #[derive(Component, Deref, DerefMut)]
 struct Body(VecDeque<IVec2>);
+
+#[derive(Component)]
+pub struct Food {
+    pos: IVec2,
+}
 
 #[derive(Component)]
 struct GameState {
@@ -33,7 +41,13 @@ fn main() {
         .add_systems(Startup, setup)
         .add_systems(
             Update,
-            (spawn.run_if(on_event::<Restart>), input, game_move).chain(),
+            (
+                spawn.run_if(on_event::<Restart>),
+                make_food,
+                input,
+                game_move,
+            )
+                .chain(),
         )
         .add_systems(PostUpdate, render)
         .run();
@@ -92,14 +106,23 @@ fn input(
     state.next_dir = [hor, if hor == 0 { ver } else { 0 }].into();
 }
 
-fn render(mut q_term: Query<&mut Terminal>, q_snake: Query<&Body, Changed<Body>>) {
+fn render(
+    mut q_term: Query<&mut Terminal>,
+    q_snake: Query<&Body, Changed<Body>>,
+    q_food: Query<&Food>,
+) {
     let mut term = q_term.single_mut().unwrap();
+
     if let Ok(body) = q_snake.single() {
-        let body = &body.0;
         term.clear();
+        let body = &body.0;
         for pos in body.iter() {
             let pos = *pos + STAGE_SIZE.as_ivec2() / 2;
             term.put_char(pos, BODY_GLYPH);
+        }
+        for food in &q_food {
+            let pos = food.pos + STAGE_SIZE.as_ivec2() / 2;
+            term.put_char(pos, FOOD_GLYPH);
         }
     }
 }
@@ -125,6 +148,27 @@ fn game_move(
             body.push_front(next);
             body.pop_back();
             *pos = GridPosition(next);
+        }
+    }
+}
+
+// Make food if there is none present.
+fn make_food(mut commands: Commands, q_food: Query<&Food>, q_body: Query<&Body>) {
+    let mut rng = ThreadRng::default();
+    if q_food.is_empty()
+        && let Ok(body) = q_body.single()
+    {
+        let body = &body.0;
+        let size = STAGE_SIZE.as_ivec2();
+        loop {
+            let x = rng.random_range(0..size.x);
+            let y = rng.random_range(0..size.y);
+            let pos = IVec2::new(x, y) - size / 2;
+            if body.contains(&pos) {
+                continue;
+            }
+            commands.spawn(Food { pos });
+            break;
         }
     }
 }
