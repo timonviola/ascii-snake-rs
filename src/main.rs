@@ -58,6 +58,7 @@ fn main() {
                 game_move,
                 eat,
                 grow,
+                die,
             )
                 .chain(),
         )
@@ -65,7 +66,7 @@ fn main() {
         .run();
 }
 
-fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
+fn setup(mut commands: Commands) {
     let mut term = Terminal::new(STAGE_SIZE + 2);
     term.put_string([0, 2].pivot(Pivot::Center), "ASCII SNAKE".fg(color::BLUE));
     term.put_string(
@@ -229,6 +230,38 @@ fn grow(
 
         if grow.turns == 0 {
             commands.entity(entity).despawn();
+        }
+    }
+}
+
+fn die(
+    q_snake: Query<(Entity, &GridPosition, &Body), Changed<GridPosition>>,
+    q_food: Query<Entity, With<Food>>,
+    mut q_term: Query<&mut Terminal>,
+    score: Res<FoodCount>,
+    mut commands: Commands,
+) {
+    let mut game_over = |entity| {
+        commands.entity(entity).despawn();
+        q_food.iter().for_each(|e| commands.entity(e).despawn());
+        let mut term = q_term.single_mut().unwrap();
+        term.clear();
+        term.put_string(
+            [0, 2].pivot(Pivot::Center),
+            "Game Over!\nPress Space to restart".fg(color::RED),
+        );
+        term.put_string([0, 0].pivot(Pivot::Center), format!("Score: {:?}", score.0));
+    };
+
+    if let Ok((entity, position, body)) = q_snake.single() {
+        if body.len() <= 2 {
+            return;
+        }
+        for p in body.0.iter().skip(1) {
+            if *p == position.0 {
+                game_over(entity);
+                return;
+            }
         }
     }
 }
