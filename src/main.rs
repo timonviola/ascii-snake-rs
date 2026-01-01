@@ -24,6 +24,9 @@ pub struct Food {
     pos: IVec2,
 }
 
+#[derive(Default, Resource, Deref, DerefMut)]
+struct FoodCount(usize);
+
 #[derive(Component)]
 struct GameState {
     curr_dir: IVec2,
@@ -37,6 +40,7 @@ fn main() {
     App::new()
         .add_plugins((DefaultPlugins, TerminalPlugins))
         .insert_resource(TickRate(Timer::from_seconds(0.15, TimerMode::Repeating)))
+        .insert_resource(FoodCount(0))
         .add_event::<Restart>()
         .add_systems(Startup, setup)
         .add_systems(
@@ -46,6 +50,7 @@ fn main() {
                 make_food,
                 input,
                 game_move,
+                eat,
             )
                 .chain(),
         )
@@ -69,12 +74,13 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn(TerminalCamera::new());
 }
 
-fn spawn(mut commands: Commands, mut tick: ResMut<TickRate>) {
+fn spawn(mut commands: Commands, mut count: ResMut<FoodCount>, mut tick: ResMut<TickRate>) {
     let body = Body(VecDeque::from(vec![IVec2::ZERO]));
     let state = GameState {
         curr_dir: IVec2::Y,
         next_dir: IVec2::Y,
     };
+    count.0 = 0;
     let grid_pos = GridPosition(IVec2::ZERO);
     commands.spawn((body, state, grid_pos));
     tick.0.set_duration(Duration::from_secs_f32(0.15));
@@ -169,6 +175,26 @@ fn make_food(mut commands: Commands, q_food: Query<&Food>, q_body: Query<&Body>)
             }
             commands.spawn(Food { pos });
             break;
+        }
+    }
+}
+
+fn eat(
+    q_food: Query<(Entity, &Food)>,
+    q_snake: Query<(&Body, &GridPosition), Changed<GridPosition>>,
+    mut commands: Commands,
+    mut count: ResMut<FoodCount>,
+    mut tick: ResMut<TickRate>,
+) {
+    for (body, pos) in &q_snake {
+        for (e_food, food) in &q_food {
+            if pos.0 == food.pos {
+                count.0 += 1;
+                commands.entity(e_food).despawn();
+                // TODO: grow logic
+                let mut dur = tick.duration().as_secs_f32();
+                dur = (dur - 0.01).max(0.05)
+            }
         }
     }
 }
