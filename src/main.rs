@@ -112,11 +112,16 @@ fn game_move(
     tick.tick(time.delta());
     if tick.finished() {
         tick.reset();
+        let boundary = STAGE_SIZE.as_ivec2() / 2;
+        let canvas_size = STAGE_SIZE.as_ivec2();
         for (mut body, mut state, mut pos) in &mut q_snake {
             if state.next_dir != -state.curr_dir {
                 state.curr_dir = state.next_dir;
             }
-            let next = body.front().unwrap() + state.curr_dir;
+            let mut next = body.front().unwrap() + state.curr_dir;
+            // toroidal behavior
+            next.x = (next.x + boundary.x).rem_euclid(canvas_size.x) - boundary.x;
+            next.y = (next.y + boundary.y).rem_euclid(canvas_size.y) - boundary.y;
             body.push_front(next);
             body.pop_back();
             *pos = GridPosition(next);
