@@ -28,6 +28,12 @@ pub struct Food {
 struct FoodCount(usize);
 
 #[derive(Component)]
+struct Grow {
+    turns: usize,
+    pos: IVec2,
+}
+
+#[derive(Component)]
 struct GameState {
     curr_dir: IVec2,
     next_dir: IVec2,
@@ -41,16 +47,17 @@ fn main() {
         .add_plugins((DefaultPlugins, TerminalPlugins))
         .insert_resource(TickRate(Timer::from_seconds(0.15, TimerMode::Repeating)))
         .insert_resource(FoodCount(0))
-        .add_event::<Restart>()
+        .add_message::<Restart>()
         .add_systems(Startup, setup)
         .add_systems(
             Update,
             (
-                spawn.run_if(on_event::<Restart>),
+                spawn.run_if(on_message::<Restart>),
                 make_food,
                 input,
                 game_move,
                 eat,
+                grow,
             )
                 .chain(),
         )
@@ -139,7 +146,7 @@ fn game_move(
     mut tick: ResMut<TickRate>,
 ) {
     tick.tick(time.delta());
-    if tick.finished() {
+    if tick.is_finished() {
         tick.reset();
         let boundary = STAGE_SIZE.as_ivec2() / 2;
         let canvas_size = STAGE_SIZE.as_ivec2();
@@ -191,10 +198,37 @@ fn eat(
             if pos.0 == food.pos {
                 count.0 += 1;
                 commands.entity(e_food).despawn();
-                // TODO: grow logic
+                commands.spawn(Grow {
+                    turns: count.0,
+                    pos: *body.0.back().unwrap(),
+                });
                 let mut dur = tick.duration().as_secs_f32();
-                dur = (dur - 0.01).max(0.05)
+                dur = (dur - 0.01).max(0.05);
+                tick.set_duration(Duration::from_secs_f32(dur));
             }
+        }
+    }
+}
+
+fn grow(
+    mut q_grow: Query<(Entity, &mut Grow)>,
+    mut q_snake: Query<(&mut Body, &GridPosition), Changed<GridPosition>>,
+    mut commands: Commands,
+    count: Res<FoodCount>,
+) {
+    if q_snake.is_empty() {
+        return;
+    }
+    let mut body = q_snake.single_mut().unwrap().0;
+    for (entity, mut grow) in &mut q_grow {
+        if grow.turns <= count.0 {
+            body.0.push_back(grow.pos);
+        }
+
+        grow.turns -= 1;
+
+        if grow.turns == 0 {
+            commands.entity(entity).despawn();
         }
     }
 }
